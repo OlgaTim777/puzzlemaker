@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WordLab - Puzzle Master 3.2 (Olga's Edition)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&family=Comic+Neue:wght@700&family=Balsamiq+Sans:wght@700&display=swap');
+
+        :root {
+            --bg-color: #1a1a2e;
+            --panel-bg: #16213e;
+            --accent: #0f3460;
+            --neon: #e94560;
+            --neon-green: #4ade80;
+            --text: #fff;
+        }
+
+        body {
+            margin: 0; padding: 20px; font-family: 'Nunito', sans-serif;
+            background-color: var(--bg-color); color: var(--text);
+            display: flex; gap: 20px; height: 100vh; box-sizing: border-box; overflow: hidden;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border-radius: 15px; padding: 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3); display: flex; flex-direction: column; gap: 12px;
+        }
+
+        .controls { width: 380px; overflow-y: auto; padding-right: 15px; }
+        .controls::-webkit-scrollbar { width: 6px; }
+        .controls::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 10px; }
+
+        .preview-area { flex-grow: 1; display: flex; flex-direction: column; align-items: center; }
+        
+        h2 { margin: 0; color: var(--neon); text-shadow: 0 0 10px rgba(233, 69, 96, 0.3); font-size: 1.4em; }
+        label { font-size: 0.85em; font-weight: bold; color: #a9b5c9; margin-top: 5px; display: block; }
+        
+        input[type="number"], input[type="text"], input[type="color"], select, input[type="file"], textarea {
+            width: 100%; padding: 8px; margin-top: 4px; border: 2px solid var(--accent);
+            border-radius: 8px; background: var(--bg-color); color: var(--text); box-sizing: border-box;
+            font-family: inherit;
+        }
+
+        textarea { resize: vertical; }
+        input[type="range"] { width: 100%; margin-top: 8px; cursor: pointer; }
+
+        .flex-row { display: flex; gap: 10px; align-items: center; }
+        .flex-row > div { flex: 1; }
+
+        button {
+            background: var(--neon); color: white; border: none; padding: 10px;
+            border-radius: 8px; cursor: pointer; font-weight: bold; text-transform: uppercase; transition: 0.3s;
+        }
+        button:hover { box-shadow: 0 0 15px var(--neon); transform: translateY(-1px); }
+        .btn-green { background: var(--neon-green); color: #1a1a2e; }
+        .btn-blue { background: var(--accent); }
+
+        #workspace {
+            position: relative; width: 100%; max-width: 800px; height: 480px;
+            background: #fff; border-radius: 10px; overflow: auto;
+            display: flex; justify-content: center; align-items: center;
+            background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%);
+            background-size: 20px 20px;
+        }
+
+        #puzzle-container { position: relative; background-size: contain; background-repeat: no-repeat; transform-origin: center; background-color: white; }
+        .puzzle-grid { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: grid; z-index: 10; }
+        
+        .piece-text {
+            position: absolute; cursor: move; user-select: none; transform: translate(-50%, -50%);
+            white-space: normal; text-align: center; display: block;
+            width: fit-content; max-width: 85%; word-wrap: break-word; overflow-wrap: break-word;
+            hyphens: auto; z-index: 20; transition: transform 0.1s; line-height: 1.2;
+        }
+        .piece-text:hover { transform: translate(-50%, -50%) scale(1.05); filter: brightness(1.2); }
+
+        #grid-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+
+        .memory-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+        .memory-btn { background: var(--accent); padding: 6px; font-size: 0.75em; opacity: 0.5; }
+        .memory-btn.active { opacity: 1; border: 1px solid var(--neon); }
+        .export-box { width: 100%; margin-top: 15px; }
+
+        .olga-watermark-text {
+            pointer-events: none; user-select: none; font-weight: bold; opacity: 0.9; z-index: 100;
+        }
+
+        /* СТИЛИ АВТОРИЗАЦИИ */
+        .auth-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(26, 26, 46, 0.75); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 10000; transition: opacity 0.4s ease;
+        }
+        .auth-box {
+            background: rgba(22, 33, 62, 0.85); padding: 40px; border-radius: 15px;
+            box-shadow: 0 0 30px rgba(0, 210, 255, 0.35); border: 1px solid rgba(0, 210, 255, 0.5);
+            text-align: center; width: 340px; color: var(--text);
+        }
+        .auth-box h2 { color: #00d2ff; text-shadow: 0 0 12px rgba(0, 210, 255, 0.5); margin-bottom: 15px; font-size: 1.8em; }
+        .auth-box input { margin: 20px 0; font-size: 1.1em; text-align: center; border-color: rgba(0, 210, 255, 0.5); }
+        .auth-box input:focus { outline: none; border-color: #00d2ff; box-shadow: 0 0 10px rgba(0, 210, 255, 0.3); }
+        .hidden-overlay { opacity: 0; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="authOverlay" class="auth-overlay">
+        <div class="auth-box">
+            <h2>WordLab Access</h2>
+            <p style="font-size: 0.95em; color: #a9b5c9; line-height: 1.4;">Введите вашу электронную почту для доступа к редактору:</p>
+            <input type="email" id="authEmail" placeholder="Ваш email...">
+            <button id="authBtn" class="btn-blue" style="width: 100%; font-size: 1.1em; background: #00d2ff; color: #1a1a2e; box-shadow: 0 0 15px rgba(0, 210, 255, 0.4);">Войти</button>
+            <div id="authError" style="color: var(--neon); margin-top: 15px; display: none; font-weight: bold; font-size: 0.9em;"></div>
+        </div>
+    </div>
+
+    <div class="panel controls">
+        <h2>Puzzle Maker</h2>
+        
+        <label>Картинка</label>
+        <input type="file" id="imageUpload" accept="image/*">
+
+        <div class="flex-row">
+            <div><label>Масштаб (%)</label><input type="range" id="imageScale" min="30" max="150" value="100"></div>
+            <div style="text-align:right; font-weight:bold; color:var(--neon)"><span id="scaleVal">100</span>%</div>
+        </div>
+
+        <div class="flex-row">
+            <div><label>Режим</label><select id="gridMode"><option value="jigsaw">Пазлы</option><option value="grid">Сетка</option></select></div>
+            <div><label>Границы</label><input type="color" id="borderColor" value="#5a3e2b"></div>
+        </div>
+
+        <label>Деталей: <span id="piecesVal" style="color:var(--neon);">12</span></label>
+        <input type="range" id="piecesCount" min="3" max="30" value="12">
+
+        <hr style="border-color: var(--accent); width: 100%; margin: 10px 0;">
+
+        <label>Текст (через запятую или с новой строки)</label>
+        <textarea id="bulkText" rows="8" style="min-height: 150px;" placeholder="cat, dog, rabbit..."></textarea>
+
+        <label>Шрифт и текст</label>
+        <select id="fontFamily">
+            <option value="'Nunito', sans-serif">Nunito</option>
+            <option value="'Comic Neue', cursive">Comic Neue</option>
+            <option value="'Balsamiq Sans', cursive">Balsamiq</option>
+        </select>
+        
+        <div class="flex-row">
+            <input type="number" id="fontSize" value="28">
+            <input type="color" id="fontColor" value="#000000">
+        </div>
+
+        <div style="background: rgba(0,0,0,0.2); padding: 8px; border-radius: 8px; margin-top:10px;">
+            <label style="cursor: pointer; margin:0;"><input type="checkbox" id="backdropCheck" style="width:auto; margin-right:5px;"> Подложка слов</label>
+            <div class="flex-row" style="margin-top:5px;">
+                <input type="color" id="backdropColor" value="#ffffff">
+                <input type="range" id="backdropOpacity" min="0" max="1" step="0.1" value="0.8" style="margin-top:0;">
+            </div>
+        </div>
+
+        <button id="generateBtn" class="btn-blue" style="margin-top: 10px;">Обновить всё</button>
+
+        <label style="margin-top: 10px;">Слоты памяти</label>
+        <div class="memory-grid" id="memoryGrid"></div>
+        <button id="saveMemoryBtn" class="btn-blue" style="font-size: 0.8em;">Сохранить настройки</button>
+    </div>
+
+    <div class="panel preview-area">
+        <div id="workspace">
+            <div id="puzzle-container">
+                <svg id="grid-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+                <div class="puzzle-grid" id="puzzleGrid"></div>
+            </div>
+        </div>
+
+        <div class="export-box">
+            <div class="flex-row">
+                <button id="downloadJpgBtn" style="flex:1">Скачать с картинкой</button>
+                <button id="downloadPrintBtn" class="btn-green" style="flex:1">Скачать для печати (БЕЛЫЙ)</button>
+                <button id="downloadPdfBtn" class="btn-blue">PDF</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ----- УСИЛЕННАЯ ЛОГИКА АВТОРИЗАЦИИ -----
+        const sheetCsvUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTtpwOwa8rx-lVUDdhYP_Wa-N-7-NLfVBTTEfJbsBZm7m8Z_PLzNTO6Az91FzZeelDUT3IBruX92o6p/pub?output=csv";
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            const overlay = document.getElementById('authOverlay');
+            const emailInput = document.getElementById('authEmail');
+            const btn = document.getElementById('authBtn');
+            const errorMsg = document.getElementById('authError');
+
+            // Безопасная проверка localStorage для защиты от iframe-блокировок
+            let hasAuth = false;
+            try { hasAuth = localStorage.getItem('wordlab_authorized') === 'true'; } 
+            catch(e) { console.warn("Внимание: localStorage заблокирован iframe-ом платформы."); }
+
+            if (hasAuth) overlay.classList.add('hidden-overlay');
+
+            btn.onclick = async () => {
+                const email = emailInput.value.trim().toLowerCase();
+                if (!email) return;
+
+                btn.innerText = "Проверка...";
+                btn.disabled = true;
+                errorMsg.style.display = 'none';
+
+                const processCSV = (text) => {
+                    const rows = text.toLowerCase().split('\n');
+                    return rows.some(row => row.includes(email) && email.length > 4);
+                };
+
+                const grantAccess = () => {
+                    try { localStorage.setItem('wordlab_authorized', 'true'); } catch(e) {}
+                    overlay.classList.add('hidden-overlay');
+                };
+
+                const denyAccess = () => {
+                    errorMsg.innerText = "Доступ запрещен. Email не найден в базе.";
+                    errorMsg.style.display = 'block';
+                };
+
+                try {
+                    // Попытка 1: Прямой запрос (работает на веб-серверах)
+                    const fetchUrl = sheetCsvUrl + "&timestamp=" + new Date().getTime();
+                    const response = await fetch(fetchUrl);
+                    if (!response.ok) throw new Error("CORS or Network Error");
+                    
+                    const text = await response.text();
+                    if (processCSV(text)) grantAccess(); else denyAccess();
+                    
+                } catch (err) {
+                    // Попытка 2: Резервный прокси (спасает при локальном запуске file:///)
+                    try {
+                        const proxyUrl = "https://api.allorigins.win/raw?url=" + encodeURIComponent(sheetCsvUrl);
+                        const proxyRes = await fetch(proxyUrl);
+                        if (!proxyRes.ok) throw new Error("Proxy failed");
+                        
+                        const proxyText = await proxyRes.text();
+                        if (processCSV(proxyText)) grantAccess(); else denyAccess();
+                        
+                    } catch (proxyErr) {
+                        errorMsg.innerText = "Ошибка сети. Убедитесь, что таблица опубликована в интернете (Файл -> Поделиться -> Опубликовать в интернете).";
+                        errorMsg.style.display = 'block';
+                    }
+                } finally {
+                    btn.innerText = "Войти";
+                    btn.disabled = false;
+                }
+            };
+        });
+        // ----------------------------------------
+
+        let currentImageSrc = null;
+        let piecesData = []; 
+        let currentMemorySlot = 1;
+        let baseW = 0, baseH = 0;
+        let lastCols = 1, lastRows = 1, lastCw = 0, lastCh = 0;
+        window.isDraggingNow = false;
+        const el = (id) => document.getElementById(id);
+        const inputs = ['imageScale', 'gridMode', 'borderColor', 'piecesCount', 'fontFamily', 'fontSize', 'fontColor', 'backdropCheck', 'backdropColor', 'backdropOpacity', 'bulkText'];
+        
+        for(let i=1; i<=10; i++) {
+            const btn = document.createElement('button');
+            btn.className = 'memory-btn'; btn.innerText = i;
+            btn.onclick = () => loadMem(i);
+            el('memoryGrid').appendChild(btn);
+        }
+
+        el('piecesCount').oninput = e => { el('piecesVal').textContent = e.target.value; drawLines(); };
+        el('piecesCount').onchange = () => generatePuzzle(false);
+        el('gridMode').onchange = () => generatePuzzle(false);
+        el('imageScale').oninput = e => { el('scaleVal').textContent = e.target.value; applyScale(); };
+        ['fontFamily', 'fontSize', 'fontColor', 'backdropCheck', 'backdropColor', 'backdropOpacity'].forEach(id => {
+            el(id).oninput = () => updateStyles();
+        });
+        el('borderColor').oninput = () => drawLines();
+
+        el('bulkText').oninput = (e) => {
+            if (!currentImageSrc || piecesData.length === 0) return;
+            const words = e.target.value.split(/,|\n/).map(w => w.trim()).filter(w => w.length > 0);
+            piecesData.forEach((d, i) => {
+                d.text = words[i] || "";
+                const pieceDiv = el('puzzleGrid').children[i];
+                if (pieceDiv) {
+                    const span = pieceDiv.querySelector('.piece-text');
+                    if (span) span.innerText = d.text;
+                }
+            });
+            updateStyles();
+        };
+
+        el('imageUpload').onchange = function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => { currentImageSrc = ev.target.result; generatePuzzle(true); };
+            reader.readAsDataURL(file);
+        };
+        el('generateBtn').onclick = () => generatePuzzle(true);
+
+        function applyScale() {
+            if (!baseW) return;
+            const s = el('imageScale').value / 100;
+            el('puzzle-container').style.width = (baseW * s) + 'px';
+            el('puzzle-container').style.height = (baseH * s) + 'px';
+            drawLines();
+            updateStyles();
+        }
+
+        function drawLines() {
+            if (!currentImageSrc || !baseW) return {cols:1, rows:1, cw:100, ch:100};
+            const w = el('puzzle-container').offsetWidth;
+            const h = el('puzzle-container').offsetHeight;
+            el('grid-svg').setAttribute('viewBox', `0 0 ${w} ${h}`);
+            el('grid-svg').innerHTML = '';
+
+            const total = parseInt(el('piecesCount').value);
+            const ratio = w/h;
+            let cols = Math.max(1, Math.round(Math.sqrt(total * ratio)));
+            let rows = Math.max(1, Math.round(total / cols));
+            let cw = w / cols, ch = h / rows;
+            
+            lastCols = cols; lastRows = rows; lastCw = cw; lastCh = ch;
+
+            let pathStr = "";
+            if (el('gridMode').value === 'grid') {
+                for(let x=1; x<cols; x++) pathStr += `M ${x*cw} 0 V ${h} `;
+                for(let y=1; y<rows; y++) pathStr += `M 0 ${y*ch} H ${w} `;
+            } else {
+                for(let y=1; y<rows; y++) {
+                    pathStr += `M 0 ${y*ch} `;
+                    for(let x=0; x<cols; x++) {
+                        let dir = (x%2 === y%2) ? 1 : -1;
+                        let ts = Math.min(cw, ch) * 0.2;
+                        pathStr += `L ${x*cw + cw*0.35} ${y*ch} C ${x*cw+cw*0.35} ${y*ch+dir*ts*1.5} ${x*cw+cw*0.65} ${y*ch+dir*ts*1.5} ${x*cw+cw*0.65} ${y*ch} L ${x*cw+cw} ${y*ch} `;
+                    }
+                }
+                for(let x=1; x<cols; x++) {
+                    pathStr += `M ${x*cw} 0 `;
+                    for(let y=0; y<rows; y++) {
+                        let dir = (x%2 !== y%2) ? 1 : -1;
+                        let ts = Math.min(cw, ch) * 0.2;
+                        pathStr += `L ${x*cw} ${y*ch+ch*0.35} C ${x*cw+dir*ts*1.5} ${y*ch+ch*0.35} ${x*cw+dir*ts*1.5} ${y*ch+ch*0.65} ${x*cw} ${y*ch+ch*0.65} L ${x*cw} ${y*ch+ch} `;
+                    }
+                }
+            }
+            pathStr += `M 0 0 H ${w} V ${h} H 0 Z`;
+            const p = document.createElementNS("http://www.w3.org/2000/svg", 'path');
+            p.setAttribute('d', pathStr); p.setAttribute('stroke', el('borderColor').value);
+            p.setAttribute('stroke-width', '2'); p.setAttribute('fill', 'none');
+            el('grid-svg').appendChild(p);
+
+            el('puzzleGrid').style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+            el('puzzleGrid').style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+            
+            return {cols, rows, cw, ch};
+        }
+
+        function generatePuzzle(reset = false) {
+            if (!currentImageSrc) return;
+            const img = new Image();
+            img.onload = function() {
+                const r = img.width / img.height;
+                baseW = r > 1 ? 600 : 500 * r;
+                baseH = r > 1 ? 600 / r : 500;
+                el('puzzle-container').style.backgroundImage = `url(${currentImageSrc})`;
+                el('puzzleGrid').style.webkitMaskImage = `url(${currentImageSrc})`;
+                el('grid-svg').style.webkitMaskImage = `url(${currentImageSrc})`;
+                applyScale();
+                const {cols, rows, cw, ch} = drawLines();
+                
+                if (reset || piecesData.length !== cols*rows) {
+                    piecesData = Array.from({length: cols*rows}, () => ({text: "", x: 50, y: 50}));
+                    const words = el('bulkText').value.split(/,|\n/).map(w => w.trim()).filter(w => w.length > 0);
+                    piecesData.forEach((d, i) => { d.text = words[i] || ""; });
+                }
+                
+                el('puzzleGrid').innerHTML = '';
+                piecesData.forEach((d, i) => {
+                    const div = document.createElement('div');
+                    div.className = 'puzzle-piece'; div.dataset.index = i;
+                    div.style.position = 'relative';
+                    const s = document.createElement('span');
+                    s.className = 'piece-text'; s.innerText = d.text;
+                    div.appendChild(s);
+                    div.onclick = () => {
+                        if(window.isDraggingNow) return;
+                        const t = prompt('Текст:', piecesData[i].text);
+                        if(t !== null) { 
+                            piecesData[i].text = t; s.innerText = t; 
+                            el('bulkText').value = piecesData.map(pd => pd.text).join('\n');
+                            updateStyles(); 
+                        }
+                    };
+                    el('puzzleGrid').appendChild(div);
+                });
+                updateStyles();
+            };
+            img.src = currentImageSrc;
+        }
+
+        function renderOlgaWatermark() {
+            const svg = el('grid-svg');
+            let wm = svg.querySelector('#olga-wm');
+            if(!wm) {
+                wm = document.createElementNS("http://www.w3.org/2000/svg", 'text');
+                wm.setAttribute('id', 'olga-wm');
+                wm.setAttribute('class', 'olga-watermark-text');
+                wm.textContent = '@byOlgaTimofeeva';
+                svg.appendChild(wm);
+            }
+
+            const wmX = (lastCols - 1) * lastCw + (lastCw / 2);
+            const wmY = (lastRows - 1) * lastCh + lastCh - (lastCh * 0.1);
+
+            wm.setAttribute('x', wmX);
+            wm.setAttribute('y', wmY);
+            wm.setAttribute('text-anchor', 'middle');
+            const fontColor = el('fontColor').value;
+            const fontSize = el('fontSize').value;
+            
+            const shadowColor = (fontColor === '#000000' || fontColor === 'black') ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.8)';
+            
+            wm.setAttribute('fill', fontColor);
+            wm.setAttribute('font-size', (fontSize * 0.45) + 'px');
+            wm.setAttribute('font-family', 'Arial, sans-serif');
+            wm.style.filter = `drop-shadow(0px 0px 2px ${shadowColor}) drop-shadow(0px 0px 1px ${shadowColor})`;
+        }
+
+        function updateStyles() {
+            document.querySelectorAll('.piece-text').forEach((s, i) => {
+                if(!piecesData[i]) return;
+                s.style.fontFamily = el('fontFamily').value;
+                s.style.fontSize = el('fontSize').value + 'px';
+                s.style.color = el('fontColor').value;
+                s.style.fontWeight = 'bold';
+                s.style.left = piecesData[i].x + '%'; 
+                s.style.top = piecesData[i].y + '%';
+                
+                if (el('backdropCheck').checked) {
+                    const c = el('backdropColor').value;
+                    const o = el('backdropOpacity').value;
+                    const r = parseInt(c.slice(1,3),16), g = parseInt(c.slice(3,5),16), b = parseInt(c.slice(5,7),16);
+                    s.style.background = `rgba(${r},${g},${b},${o})`;
+                    s.style.padding = '4px 10px'; s.style.borderRadius = '5px';
+                    s.style.border = '2px solid rgba(255,255,255,0.4)';
+                } else {
+                    s.style.background = 'none';
+                    s.style.padding = '0'; s.style.border = 'none';
+                }
+            });
+            if(currentImageSrc) renderOlgaWatermark();
+        }
+
+        // Drag logic
+        let target = null, sx, sy, il, it;
+        const start = (e) => {
+            if(e.target.classList.contains('piece-text')) {
+                target = e.target;
+                window.isDraggingNow = false;
+                const touch = e.touches ? e.touches[0] : e;
+                sx = touch.clientX; sy = touch.clientY;
+                il = parseFloat(target.style.left) || 50; it = parseFloat(target.style.top) || 50;
+            }
+        };
+        const move = (e) => {
+            if(!target) return;
+            const touch = e.touches ? e.touches[0] : e;
+            let dx = touch.clientX - sx, dy = touch.clientY - sy;
+            if(Math.abs(dx)>5 || Math.abs(dy)>5) window.isDraggingNow = true;
+            const rect = target.parentElement.getBoundingClientRect();
+            target.style.left = (il + (dx/rect.width)*100) + '%';
+            target.style.top = (it + (dy/rect.height)*100) + '%';
+        };
+        const end = () => {
+            if(target) {
+                const i = target.parentElement.dataset.index;
+                piecesData[i].x = parseFloat(target.style.left);
+                piecesData[i].y = parseFloat(target.style.top);
+                target = null;
+            }
+            setTimeout(() => { window.isDraggingNow = false; }, 50);
+        };
+        document.addEventListener('mousedown', start); document.addEventListener('mousemove', move); document.addEventListener('mouseup', end);
+        document.addEventListener('touchstart', start, {passive:false}); document.addEventListener('touchmove', (e)=>{if(target)e.preventDefault(); move(e);}, {passive:false}); document.addEventListener('touchend', end);
+        
+        // Export logic
+        el('downloadJpgBtn').onclick = () => {
+            if (!currentImageSrc) return alert("Загрузите картинку!");
+            html2canvas(el('puzzle-container'), {backgroundColor:null, scale: 2}).then(c => {
+                const l = document.createElement('a'); l.download='puzzle-with-image.jpg';
+                l.href=c.toDataURL('image/jpeg', 0.9); l.click();
+            });
+        };
+
+        el('downloadPrintBtn').onclick = () => {
+            if (!currentImageSrc) return alert("Загрузите картинку!");
+            const container = el('puzzle-container');
+            const grid = el('puzzleGrid');
+            const svg = el('grid-svg');
+
+            const oldBg = container.style.backgroundImage;
+            const oldMaskGrid = grid.style.webkitMaskImage;
+            const oldMaskSvg = svg.style.webkitMaskImage;
+
+            container.style.backgroundImage = 'none';
+            grid.style.webkitMaskImage = 'none';
+            svg.style.webkitMaskImage = 'none';
+            html2canvas(container, {backgroundColor:'#ffffff', scale: 2}).then(c => {
+                const l = document.createElement('a'); l.download='puzzle-for-print.jpg';
+                l.href=c.toDataURL('image/jpeg', 0.9); l.click();
+
+                container.style.backgroundImage = oldBg;
+                grid.style.webkitMaskImage = oldMaskGrid;
+                svg.style.webkitMaskImage = oldMaskSvg;
+            });
+        };
+        
+        el('downloadPdfBtn').onclick = () => {
+            if (!currentImageSrc) return alert("Загрузите картинку!");
+            html2canvas(el('puzzle-container'), {backgroundColor:null, scale: 2}).then(c => {
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF(c.width > c.height ? 'l' : 'p', 'px', [c.width, c.height]);
+                pdf.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, c.width, c.height);
+                pdf.save('puzzle.pdf');
+            });
+        };
+
+        function saveMem() {
+            let m = {};
+            try { m = JSON.parse(localStorage.getItem('wordlab_v3')) || {}; } catch(e) {}
+            m[currentMemorySlot] = { img: currentImageSrc, piecesData: piecesData, inputs: {} };
+            inputs.forEach(id => m[currentMemorySlot].inputs[id] = el(id)[el(id).type==='checkbox'?'checked':'value']);
+            try { localStorage.setItem('wordlab_v3', JSON.stringify(m)); } catch(e) {}
+            currentMemorySlot = currentMemorySlot < 10 ? currentMemorySlot + 1 : 1;
+            updateMemUI(); alert('Настройки сохранены!');
+        }
+        
+        function loadMem(s) {
+            let m = {};
+            try { m = JSON.parse(localStorage.getItem('wordlab_v3')) || {}; } catch(e) {}
+            if(m[s]) {
+                currentImageSrc = m[s].img;
+                piecesData = m[s].piecesData;
+                Object.keys(m[s].inputs).forEach(id => {
+                    const field = el(id);
+                    if(field) {
+                        if(field.type === 'checkbox') field.checked = m[s].inputs[id];
+                        else field.value = m[s].inputs[id];
+                    }
+                });
+                generatePuzzle(false);
+            }
+            currentMemorySlot = s; updateMemUI();
+        }
+        
+        function updateMemUI() {
+            let m = {};
+            try { m = JSON.parse(localStorage.getItem('wordlab_v3')) || {}; } catch(e) {}
+            document.querySelectorAll('.memory-btn').forEach((b, i) => {
+                b.classList.toggle('active', (i+1)===currentMemorySlot);
+                b.style.opacity = m[i+1] ? '1' : '0.4';
+            });
+        }
+        
+        el('saveMemoryBtn').onclick = saveMem;
+        updateMemUI();
+    </script>
+</body>
+</html>
